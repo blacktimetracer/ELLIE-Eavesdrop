@@ -1,0 +1,11 @@
+# Eavesdrop backend (Windows, NVIDIA GPU). Installed by install/install.ps1.
+numpy>=1.26
+soundfile>=0.12
+imageio-ffmpeg>=0.5
+huggingface_hub>=0.24
+faster-whisper>=1.1
+onnx-asr[hub]>=0.10
+# GPU runtime. install.ps1 swaps the CPU onnxruntime pulled in by faster-whisper for this one.
+onnxruntime-gpu>=1.20
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eavesdrop</title>
+<meta name="claude:search" content="Eavesdrop is a Premiere Pro caption panel preview: detect dialogue on audio tracks, transcribe locally, edit the transcript with find and replace, and place caption motion graphics templates. Dark charcoal interface with red-orange accents, condensed headers, barcodes and orbit lines. Runs here in demo mode with sample data.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/eavesdrop.css">
+</head>
+<body>
+
+<div class="topbar">
+  <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wave-mini"/></svg>
+  <b>EAVESDROP</b>
+  <span class="ticks"><i></i><i></i><i></i><i></i></span>
+  <span id="topCrumb">UNIT 31773 // KUM0 // LOCAL</span>
+  <span class="live"><span class="dot" id="topDot"></span><span id="topState">CONNECTING</span></span>
+</div>
+
+<div id="app">
+  <!-- ============================================================ SIDEBAR -->
+  <aside class="side">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-label="Eavesdrop logo"><use href="#logo"/></svg>
+      <div class="brand-text">
+        <div class="brand-name">EAVESDROP</div>
+        <div class="brand-sub">AN ELLIE <b>EXPERIMENTAL</b><br>PROJECT</div>
+      </div>
+      <button class="btn-new" data-go="listen" data-action="quick-listen" title="Listen to the active sequence">+ Listen</button>
+    </div>
+    <svg class="barcode" data-code="EAVESDROP-31773-ELLIE" preserveAspectRatio="none"></svg>
+    <div class="micro">EV-31773 · <b>listening</b> system</div>
+
+    <nav class="nav" id="nav">
+      <button data-go="listen" class="active"><svg class="ico"><use href="#i-ear"/></svg>LISTEN</button>
+      <button data-go="transcript"><svg class="ico"><use href="#i-lines"/></svg>TRANSCRIPT <span class="badge hide" id="badgeDirty">0</span></button>
+      <button data-go="captions"><svg class="ico"><use href="#i-cc"/></svg>CAPTIONS</button>
+      <button data-go="library"><svg class="ico"><use href="#i-grid"/></svg>LIBRARY</button>
+      <div class="row">
+        <button data-go="style">STYLE</button>
+        <button data-go="models">MODELS</button>
+      </div>
+    </nav>
+
+    <section class="side-sec">
+      <div class="sec-label">AUDIO TRACKS</div>
+      <div class="micro" id="sideSeqName" style="padding:0 0 6px 4px;display:block"></div>
+      <ul class="side-list" id="sideTracks"><li><span class="empty">No sequence yet</span></li></ul>
+    </section>
+
+    <section class="side-sec">
+      <div class="sec-label">ENGINE</div>
+      <div class="engine-box" id="engineBox">
+        <div><span class="dot" id="engDot"></span> <span id="engModel">no model</span></div>
+        <div class="k">Device: <span id="engDevice" class="gpu">—</span></div>
+        <div class="k">Models: <span id="engPath">%APPDATA%\Eavesdrop</span></div>
+      </div>
+    </section>
+
+    <div class="side-foot">
+      <div class="row">
+        <button class="btn-sm" data-action="refresh-seq">Refresh</button>
+        <button class="btn-sm" id="btnBackend" data-action="backend-restart">Engine</button>
+      </div>
+      <button class="btn-stop" id="btnStop" data-action="stop" disabled>STOP</button>
+    </div>
+  </aside>
+
+  <div class="hazard"></div>
+
+  <!-- ============================================================ STAGE -->
+  <main class="main">
+    <svg class="orbits" viewBox="0 0 520 520" aria-hidden="true"><use href="#orbits"/></svg>
+    <div class="scroll" id="scroll">
+      <div class="stage">
+
+        <header class="hero">
+          <div>
+            <div class="kicker" id="heroKicker">SEQUENCE</div>
+            <div class="hero-num" id="heroNum">31773</div>
+            <div class="hero-title" id="heroTitle">DIALOGUE DETECTION ARCHIVE</div>
+            <div class="hero-sub" id="heroSub">NO SEQUENCE · OPEN ONE IN PREMIERE</div>
+          </div>
+          <div class="statebox" id="stateBox">
+            <div id="sbGpu">GPU</div>
+            <div id="sbLocal">LOCAL</div>
+            <div id="sbOnline">OFFLINE</div>
+          </div>
+        </header>
+        <div class="rule bright"></div>
+
+        <!-- ======================================================= LISTEN -->
+        <section class="view active" id="view-listen">
+          <div class="bigname">
+            <h1>EAVESDROP</h1>
+            <div class="tag">listening system<br>2026 edition</div>
+          </div>
+          <div class="orbit-mark">
+            <div class="dots" id="orbitDots"></div>
+            <span>ORBIT 01</span><span>THE WAVE</span>
+          </div>
+
+          <div class="stats">
+            <div><div class="k">Host</div><div class="v" id="stHost">KUM0</div></div>
+            <div><div class="k">Model</div><div class="v" id="stModel">—</div></div>
+            <div><div class="k">Device</div><div class="v" id="stDevice">—</div></div>
+            <div><div class="k">Status</div><div class="v" id="stStatus">IDLE</div></div>
+          </div>
+          <div class="note" id="listenNote">Open a sequence, detect dialogue, then transcribe. Everything runs locally.</div>
+
+          <div class="block">
+            <div class="block-h"><h2>Process captions from</h2><span class="line"></span></div>
+            <div class="opts row" id="srcOpts">
+              <label class="opt radio"><input type="radio" name="src" value="auto" checked><span class="box"></span><span>Auto Captions</span></label>
+              <label class="opt radio"><input type="radio" name="src" value="file"><span class="box"></span><span>Captions File</span></label>
+              <label class="opt radio"><input type="radio" name="src" value="track"><span class="box"></span><span>Captions Track (existing MOGRTs)</span></label>
+            </div>
+          </div>
+
+          <!-- auto: dialogue detection + model -->
+          <div id="srcAuto">
+            <div class="block">
+              <div class="block-h">
+                <h2>Dialogue detection</h2><span class="count" id="trackCount">0 TRACKS</span><span class="line"></span>
+                <div class="tools">
+                  <div class="seg" id="rangeSeg">
+                    <button data-v="full">Full sequence</button><button data-v="inout" class="on">In to Out</button>
+                  </div>
+                </div>
+              </div>
+              <div class="tracks" id="trackList"><div class="tx-empty">Click detect to listen to every audio track</div></div>
+              <div class="btn-row mt14">
+                <button class="btn" data-action="analyze"><svg width="14" height="14"><use href="#i-ear"/></svg>Detect dialogue</button>
+                <span class="muted" style="font-size:12px">Tracks Eavesdrop hears as dialogue are ticked for you. Tick or untick to override.</span>
+              </div>
+            </div>
+
+            <div class="block">
+              <div class="block-h"><h2>Model</h2><span class="line"></span></div>
+              <div class="grid2">
+                <div class="field mt0">
+                  <label>Model</label>
+                  <div class="inline">
+                    <select class="select grow" id="modelSelect"></select>
+                    <button class="icon-btn" data-action="open-advanced" title="Advanced settings"><svg><use href="#i-sliders"/></svg></button>
+                  </div>
+                  <div class="hint" id="modelHint"></div>
+                </div>
+                <div class="field mt0">
+                  <label>Language</label>
+                  <select class="select" id="langSelect">
+                    <option value="auto">Auto detect</option>
+                    <option value="en">English (American)</option>
+                    <option value="ar">Arabic</option>
+                    <option value="fr">French</option>
+                    <option value="es">Spanish</option>
+                    <option value="de">German</option>
+                    <option value="it">Italian</option>
+                    <option value="pt">Portuguese</option>
+                    <option value="nl">Dutch</option>
+                    <option value="ru">Russian</option>
+                    <option value="tr">Turkish</option>
+                    <option value="hi">Hindi</option>
+                    <option value="ja">Japanese</option>
+                    <option value="ko">Korean</option>
+                    <option value="zh">Chinese</option>
+                  </select>
+                  <div class="hint" id="langHint"></div>
+                </div>
+              </div>
+              <div class="field">
+                <label>Names and brands to listen for</label>
+                <input class="input" id="hintsInput" placeholder="Plae, KUM0, ELLIE, Arukami">
+                <div class="hint">Helps Whisper spell names right. Your Fix rules in the Transcript tab still run after every transcription.</div>
+              </div>
+            </div>
+
+            <div class="block">
+              <button class="btn red big wide" data-action="transcribe" id="btnTranscribe">Transcribe <span class="arrow">→</span></button>
+              <div class="mt8 hide" id="jobBox">
+                <div class="progress" id="jobBar"><i></i></div>
+                <div class="progress-label"><span id="jobMsg">Working…</span><span id="jobPct">0%</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- file -->
+          <div id="srcFile" class="hide">
+            <div class="block">
+              <div class="block-h"><h2>Captions file</h2><span class="line"></span></div>
+              <div class="inline">
+                <input class="input mono grow" id="captionFilePath" placeholder="Pick an .srt or .vtt file" readonly>
+                <button class="btn" data-action="pick-caption-file">Browse</button>
+                <button class="btn red" data-action="load-caption-file">Load</button>
+              </div>
+              <div class="hint mt8 muted">Each cue becomes one caption. Edit it in Transcript, then create MOGRTs in Captions.</div>
+            </div>
+          </div>
+
+          <!-- existing track -->
+          <div id="srcTrack" class="hide">
+            <div class="block">
+              <div class="block-h"><h2>Read an existing caption layer</h2><span class="line"></span></div>
+              <div class="inline">
+                <select class="select grow" id="readTrackSelect"></select>
+                <button class="btn red" data-action="read-track">Read track</button>
+              </div>
+              <div class="hint mt8 muted">Pulls the text of every MOGRT on that video track into the transcript and links them, so Apply can update them in place.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================== TRANSCRIPT -->
+        <section class="view" id="view-transcript">
+          <div class="finder" id="finder">
+            <input class="input" id="findInput" placeholder="Find" spellcheck="false">
+            <input class="input" id="replaceInput" placeholder="Replace with" spellcheck="false">
+            <div class="togs">
+              <button class="icon-btn" data-tog="caseSensitive" title="Match case">Aa</button>
+              <button class="icon-btn on" data-tog="wholeWord" title="Whole word">W</button>
+              <button class="icon-btn" data-tog="regex" title="Regular expression">.*</button>
+            </div>
+            <div class="row2">
+              <span class="counter" id="findCount">0 / 0</span>
+              <button class="icon-btn" data-action="find-prev" title="Previous"><svg><use href="#i-up"/></svg></button>
+              <button class="icon-btn" data-action="find-next" title="Next"><svg><use href="#i-down"/></svg></button>
+              <span class="sp"></span>
+              <button class="btn small ghost" data-action="save-rule" title="Run this fix after every transcription">+ Save as rule</button>
+              <button class="btn small" data-action="replace-one">Replace</button>
+              <button class="btn small red" data-action="replace-all">Replace all</button>
+            </div>
+          </div>
+
+          <div class="tx-head">
+            <div class="seg" id="txViewSeg"><button data-v="lines" class="on">Lines</button><button data-v="paragraphs">Paragraphs</button></div>
+            <label class="opt"><input type="checkbox" id="txOnlyChanged"><span class="box"></span><span>Changed only</span></label>
+            <label class="opt"><input type="checkbox" id="txLowConf" checked><span class="box"></span><span>Mark unsure words</span></label>
+            <span class="sp"></span>
+            <button class="btn small ghost" data-action="toggle-rules">Fix rules <span class="chip" id="rulesCount" style="margin-left:4px">0</span></button>
+            <button class="btn small ghost" data-action="export-srt">Export SRT</button>
+          </div>
+
+          <div class="card rules hide" id="rulesBox">
+            <div class="block-h mt0"><h2 style="font-size:17px">Fix rules</h2><span class="count">RUN AFTER EVERY TRANSCRIPTION</span><span class="line"></span>
+              <div class="tools"><button class="btn small" data-action="run-rules">Run now</button></div></div>
+            <div id="rulesList"></div>
+            <div class="rule-row" style="border:0">
+              <span></span>
+              <input class="input" id="ruleFind" placeholder="play">
+              <span class="arr">→</span>
+              <input class="input" id="ruleReplace" placeholder="Plae">
+              <label class="opt"><input type="checkbox" id="ruleCase"><span class="box"></span><span>Aa</span></label>
+              <button class="icon-btn" data-action="add-rule" title="Add rule">+</button>
+            </div>
+          </div>
+
+          <div class="tx-list" id="txList"><div class="tx-empty">No transcript yet. Go to Listen and transcribe a sequence.</div></div>
+
+          <div class="dock" id="dock">
+            <div class="info" id="dockInfo">No captions linked yet</div>
+            <button class="btn outline-red" data-action="start-over" title="Delete the caption layer and rebuild it from this transcript">↺ Start over</button>
+            <button class="btn red" data-action="apply" title="Rewrite caption text in place. Positions and deleted captions are left alone.">Apply <span class="arrow">→</span></button>
+          </div>
+        </section>
+
+        <!-- ===================================================== CAPTIONS -->
+        <section class="view" id="view-captions">
+          <div class="block mt0">
+            <div class="block-h"><h2>Insert as</h2><span class="line"></span></div>
+            <div class="card">
+              <div class="insert-as">
+                <div class="thumb" id="insThumb"></div>
+                <div class="nm" id="insName">No MOGRT chosen<small>Pick one in the Library</small></div>
+                <button class="linkish" data-go="library">Change in Library</button>
+              </div>
+              <div class="mt14 inline" style="flex-wrap:wrap">
+                <span class="lbl" style="margin:0">Variant</span>
+                <div class="seg" id="aspectSeg">
+                  <button data-v="16x9"><span class="shape" style="width:16px;height:9px"></span>16x9</button>
+                  <button data-v="1x1"><span class="shape" style="width:11px;height:11px"></span>1x1</button>
+                  <button data-v="9x16"><span class="shape" style="width:8px;height:14px"></span>9x16</button>
+                </div>
+                <span class="muted mono" style="font-size:10.5px" id="aspectAuto"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="block">
+              <div class="block-h"><h2>Lines</h2><span class="line"></span></div>
+              <div class="opts row">
+                <label class="opt radio"><input type="radio" name="lines" value="1" checked><span class="box"></span><span>Single</span></label>
+                <label class="opt radio"><input type="radio" name="lines" value="2"><span class="box"></span><span>Double</span></label>
+              </div>
+              <div class="field">
+                <label>Line 1 field</label>
+                <select class="select" id="line1Field"></select>
+              </div>
+              <div class="field hide" id="line2Wrap">
+                <label>Line 2 field</label>
+                <select class="select" id="line2Field"></select>
+                <div class="hint">Pick the same field as line 1 to put both lines in it with a line break.</div>
+              </div>
+              <div class="field">
+                <label>Style preset</label>
+                <select class="select" id="presetSelect"></select>
+              </div>
+            </div>
+
+            <div class="block">
+              <div class="block-h"><h2>Characters per caption</h2><span class="line"></span></div>
+              <div class="card" style="padding:10px">
+                <div class="seg full" id="charSeg">
+                  <button data-v="landscape" class="on"><span class="shape" style="width:16px;height:9px"></span>Landscape</button>
+                  <button data-v="portrait"><span class="shape" style="width:8px;height:14px"></span>Portrait</button>
+                  <button data-v="square"><span class="shape" style="width:11px;height:11px"></span>Square</button>
+                </div>
+                <div class="slider" style="margin:12px 4px 2px">
+                  <div class="top"><span class="name">Per line</span><span class="val" id="charVal">42</span></div>
+                  <input type="range" id="charRange" min="8" max="80" step="1" value="42">
+                </div>
+              </div>
+              <div class="opts mt14">
+                <label class="opt"><input type="checkbox" id="optSingleWord"><span class="box"></span><span>Single-word captions</span></label>
+                <label class="opt"><input type="checkbox" id="optCaptionTrack" checked><span class="box"></span><span>Also generate a Caption Track</span></label>
+              </div>
+              <div class="slider">
+                <div class="top"><span class="name">Split on pauses longer than <span class="q" data-tip="A new caption starts whenever the speaker pauses at least this long.">?</span></span><span class="val" id="pauseVal">0.60 s</span></div>
+                <input type="range" id="pauseRange" min="0.2" max="2" step="0.05" value="0.6">
+              </div>
+              <div class="slider">
+                <div class="top"><span class="name">Max caption length (time) <span class="q" data-tip="Longest a single caption may stay on screen. 0 means no limit.">?</span></span><span class="val" id="maxDurVal">0 s</span></div>
+                <input type="range" id="maxDurRange" min="0" max="12" step="0.5" value="0">
+                <div class="ends"><span>off</span><span>12 s</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="block">
+            <div class="block-h"><h2>Captions post-processing</h2><span class="line"></span></div>
+            <div class="opts row">
+              <label class="opt"><input type="checkbox" id="optRemoveGaps" checked><span class="box"></span><span>Remove Gaps</span></label>
+              <label class="opt"><input type="checkbox" id="optRemovePunct"><span class="box"></span><span>Remove Punctuation</span></label>
+              <label class="opt"><input type="checkbox" id="optRemoveBreaks" checked><span class="box"></span><span>Remove Line Breaks</span></label>
+              <span class="inline"><span class="lbl" style="margin:0">Case</span>
+                <select class="select" id="caseSelect" style="width:130px;height:30px">
+                  <option value="asis">As spoken</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="title">Title Case</option>
+                </select></span>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="block">
+              <div class="block-h"><h2>Create</h2><span class="line"></span></div>
+              <div class="field mt0"><label>Add MOGRTs to</label><select class="select" id="createTarget"></select></div>
+              <div class="field"><label>Process duration</label>
+                <div class="opts row">
+                  <label class="opt radio"><input type="radio" name="createRange" value="full"><span class="box"></span><span>Full Sequence</span></label>
+                  <label class="opt radio"><input type="radio" name="createRange" value="inout" checked><span class="box"></span><span>In to Out</span></label>
+                </div>
+              </div>
+              <button class="btn red wide" data-action="create">Add MOGRTs</button>
+              <div class="mt8 hide" id="createBox">
+                <div class="progress"><i id="createBar"></i></div>
+                <div class="progress-label"><span id="createMsg"></span><span id="createPct"></span></div>
+              </div>
+            </div>
+            <div class="block">
+              <div class="block-h"><h2>Update</h2><span class="line"></span></div>
+              <div class="field mt0"><label>Update MOGRTs on</label><select class="select" id="updateTarget"></select></div>
+              <div class="field"><label>Process duration</label>
+                <div class="opts row">
+                  <label class="opt radio"><input type="radio" name="updateRange" value="full"><span class="box"></span><span>Full Sequence</span></label>
+                  <label class="opt radio"><input type="radio" name="updateRange" value="inout" checked><span class="box"></span><span>In to Out</span></label>
+                </div>
+              </div>
+              <button class="btn wide" data-action="apply">Update MOGRTs</button>
+              <div class="hint mt8 muted" style="font-size:12px">Same as Apply: rewrites text only. Moved captions stay put, deleted ones stay deleted.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================== LIBRARY -->
+        <section class="view" id="view-library">
+          <div class="block mt0">
+            <div class="block-h"><h2>My MOGRTs</h2><span class="count" id="libCount">0 STYLES</span><span class="line"></span>
+              <div class="tools"><button class="btn small red" data-action="import-mogrt">+ Import MOGRT</button></div></div>
+            <div class="note">Each style holds up to three versions: <b>16x9</b>, <b>1x1</b> and <b>9x16</b>. Eavesdrop picks the one that matches your sequence.</div>
+            <div class="cards mt14" id="libGrid"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================== STYLE -->
+        <section class="view" id="view-style">
+          <div class="block mt0">
+            <div class="block-h"><h2>Selected MOGRT</h2><span class="count" id="selInfo">NOTHING READ</span><span class="line"></span>
+              <div class="tools"><button class="btn small" data-action="read-selected">Read selected</button></div></div>
+            <div class="note">Style one caption in Premiere's Properties panel (or here), select it, then press <b>Read selected</b>. Text stays per caption; everything else can be synced.</div>
+            <div class="props mt14" id="propList"><div class="tx-empty">Select a caption MOGRT on the timeline and press Read selected</div></div>
+            <div class="dock">
+              <div class="info">Sync to <select class="select" id="syncTrack" style="display:inline-block;width:auto;height:28px;margin-left:6px"></select></div>
+              <button class="btn small" data-action="push-selected">Push to selected</button>
+              <button class="btn small red" data-action="sync-all">Sync all</button>
+              <button class="btn small" data-action="make-default">Make default</button>
+              <button class="btn small outline-red" data-action="save-preset">Save preset</button>
+            </div>
+          </div>
+
+          <div class="block">
+            <div class="block-h"><h2>Client presets</h2><span class="count" id="presetCount">0 PRESETS</span><span class="line"></span></div>
+            <div class="client-list" id="clientList"><div class="tx-empty">No presets yet</div></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= MODELS -->
+        <section class="view" id="view-models">
+          <div class="block mt0">
+            <div class="block-h"><h2>Compute</h2><span class="line"></span></div>
+            <div class="card device-card">
+              <div class="seg" id="deviceSeg"><button data-v="auto">Auto</button><button data-v="gpu" class="on">GPU</button><button data-v="cpu">CPU</button></div>
+              <span class="gpu-name" id="gpuName">Looking for a GPU…</span>
+              <span class="sp"></span>
+              <span class="chip" id="engineChip">ENGINE OFFLINE</span>
+              <button class="btn small" data-action="backend-restart">Restart engine</button>
+            </div>
+          </div>
+          <div class="block">
+            <div class="block-h"><h2>Model vault</h2><span class="count" id="modelCount">0 INSTALLED</span><span class="line"></span></div>
+            <div class="cards" id="modelGrid"></div>
+          </div>
+          <div class="block">
+            <div class="block-h"><h2>Add a model from Hugging Face</h2><span class="line"></span></div>
+            <div class="inline">
+              <input class="input mono grow" id="customRepo" placeholder="owner/faster-whisper-model  (CTranslate2 Whisper repo)">
+              <input class="input grow" id="customName" placeholder="Display name">
+              <button class="btn" data-action="add-custom-model">Add</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <footer class="status">
+      <span class="sq" id="statusSq"></span>
+      <span class="msg" id="statusMsg">Running locally on <b>KUM0</b>. Ready to listen.</span>
+      <div class="bc-wrap"><svg class="barcode" data-code="EV.31773.KUM0" style="width:120px;height:16px" preserveAspectRatio="none"></svg><span>EV.31773.KUM0</span></div>
+      <span class="red-sq"></span>
+    </footer>
+  </main>
+</div>
+
+<!-- =============================================================== MODALS -->
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="modal-h"><h3 id="modalTitle">Dialog</h3><button class="icon-btn" data-action="modal-close">✕</button></div>
+    <div class="modal-b" id="modalBody"></div>
+    <div class="modal-f" id="modalFoot"></div>
+  </div>
+</div>
+
+<template id="tpl-advanced">
+  <div class="field">
+    <label>VAD (Voice Activity Detection)</label>
+    <select class="select" id="vadMode">
+      <option value="auto">Auto</option>
+      <option value="silero">Silero (neural)</option>
+      <option value="energy">Energy gate</option>
+      <option value="off">Off</option>
+    </select>
+  </div>
+  <div id="vadSliders"></div>
+</template>
+
+<div class="toast" id="toast"></div>
+
+<!-- ============================================================ SVG DEFS -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="30" fill="#0d0d0d" stroke="#ece7dc" stroke-width="1.5"/>
+      <circle cx="32" cy="32" r="24.5" fill="none" stroke="#e8432d" stroke-width="1" stroke-dasharray="2 3"/>
+      <g fill="#ece7dc">
+        <rect x="13" y="29" width="3" height="6"/>
+        <rect x="18" y="25" width="3" height="14"/>
+        <rect x="23" y="19" width="3" height="26"/>
+        <rect x="28" y="23" width="3" height="18"/>
+        <rect x="33" y="14" width="3" height="36" fill="#e8432d"/>
+        <rect x="38" y="21" width="3" height="22"/>
+        <rect x="43" y="26" width="3" height="12"/>
+        <rect x="48" y="29.5" width="3" height="5"/>
+      </g>
+      <circle cx="52" cy="13" r="3" fill="#e8432d"/>
+    </symbol>
+    <symbol id="i-wave-mini" viewBox="0 0 24 24"><g fill="#e8432d"><rect x="2" y="10" width="3" height="4"/><rect x="7" y="6" width="3" height="12"/><rect x="12" y="2" width="3" height="20"/><rect x="17" y="7" width="3" height="10"/></g></symbol>
+    <symbol id="i-ear" viewBox="0 0 24 24"><path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-6 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9a2 2 0 0 1 4 0" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-lines" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M3 12h14M3 18h10"/></g></symbol>
+    <symbol id="i-cc" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10.5a2.2 2.2 0 1 0 0 3M17 10.5a2.2 2.2 0 1 0 0 3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></g></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M7 3v18M17 3v18"/><circle cx="7" cy="9" r="2.5" fill="#121212"/><circle cx="17" cy="15" r="2.5" fill="#121212"/></g></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="orbits" viewBox="0 0 520 520">
+      <g fill="none" stroke="#ece7dc" stroke-opacity="0.22" stroke-width="1">
+        <circle cx="300" cy="300" r="250"/>
+        <circle cx="300" cy="300" r="110"/>
+        <ellipse cx="300" cy="300" rx="260" ry="80" transform="rotate(-18 300 300)"/>
+        <path d="M40 300h500M300 40v500" stroke-dasharray="2 6"/>
+      </g>
+      <circle cx="300" cy="300" r="175" fill="none" stroke="#e8432d" stroke-opacity="0.55" stroke-dasharray="3 5"/>
+      <circle cx="148" cy="210" r="12" fill="#e8432d"/>
+      <circle cx="420" cy="120" r="6" fill="none" stroke="#ece7dc" stroke-opacity="0.4"/>
+      <path d="M300 288v24M288 300h24" stroke="#ece7dc" stroke-opacity="0.5"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script src="js/lib/csinterface-lite.js"></script>
+<script src="js/transcript.js"></script>
+<script src="js/store.js"></script>
+<script src="js/host.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
