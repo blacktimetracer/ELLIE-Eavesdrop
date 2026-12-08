@@ -17,6 +17,25 @@
   <span class="live"><span class="dot" id="topDot"></span><span id="topState">CONNECTING</span></span>
 </div>
 
+<header class="mini" id="mini">
+  <div class="mini-top">
+    <svg class="mini-logo" viewBox="0 0 64 64" aria-label="Eavesdrop logo"><use href="#logo"/></svg>
+    <div class="mini-brand"><b>EAVESDROP</b><span>AN ELLIE <i>EXPERIMENTAL</i> PROJECT</span></div>
+    <span class="mini-seq" id="miniSeq">NO SEQUENCE</span>
+    <span class="mini-pill" id="miniGpu" title="Compute device"><span class="dot" id="miniDot"></span><span id="miniGpuTxt">OFFLINE</span></span>
+    <button class="mini-stop" id="miniStop" data-action="stop" disabled title="Stop">STOP</button>
+  </div>
+  <div class="mini-haz"></div>
+  <nav class="mtabs" id="mtabs">
+    <button data-go="listen" class="active">Listen</button>
+    <button data-go="transcript">Transcript <span class="badge hide" id="badgeDirty2">0</span></button>
+    <button data-go="captions">Captions</button>
+    <button data-go="library">Library</button>
+    <button data-go="style">Style</button>
+    <button data-go="models">Models</button>
+  </nav>
+</header>
+
 <div id="app">
   <!-- ============================================================ SIDEBAR -->
   <aside class="side">
@@ -131,7 +150,7 @@
               <div class="tracks" id="trackList"><div class="tx-empty">Click detect to listen to every audio track</div></div>
               <div class="btn-row mt14">
                 <button class="btn" data-action="analyze"><svg width="14" height="14"><use href="#i-ear"/></svg>Detect dialogue</button>
-                <span class="muted" style="font-size:12px">Tracks Eavesdrop hears as dialogue are ticked for you. Tick or untick to override.</span>
+                <span class="muted hide-compact" style="font-size:12px">Tracks Eavesdrop hears as dialogue are ticked for you. Tick or untick to override.</span>
               </div>
             </div>
 
@@ -171,7 +190,7 @@
               <div class="field">
                 <label>Names and brands to listen for</label>
                 <input class="input" id="hintsInput" placeholder="Plae, KUM0, ELLIE, Arukami">
-                <div class="hint">Helps Whisper spell names right. Your Fix rules in the Transcript tab still run after every transcription.</div>
+                <div class="hint hide-compact">Helps Whisper spell names right. Your Fix rules in the Transcript tab still run after every transcription.</div>
               </div>
             </div>
 
@@ -265,7 +284,7 @@
 
         <!-- ===================================================== CAPTIONS -->
         <section class="view" id="view-captions">
-          <div class="block mt0">
+          <div class="block mt0 fold" data-fold="insert">
             <div class="block-h"><h2>Insert as</h2><span class="line"></span></div>
             <div class="card">
               <div class="insert-as">
@@ -286,7 +305,7 @@
           </div>
 
           <div class="grid2">
-            <div class="block">
+            <div class="block fold" data-fold="lines">
               <div class="block-h"><h2>Lines</h2><span class="line"></span></div>
               <div class="opts row">
                 <label class="opt radio"><input type="radio" name="lines" value="1" checked><span class="box"></span><span>Single</span></label>
@@ -307,7 +326,7 @@
               </div>
             </div>
 
-            <div class="block">
+            <div class="block fold" data-fold="chars">
               <div class="block-h"><h2>Characters per caption</h2><span class="line"></span></div>
               <div class="card" style="padding:10px">
                 <div class="seg full" id="charSeg">
@@ -336,8 +355,8 @@
             </div>
           </div>
 
-          <div class="block">
-            <div class="block-h"><h2>Captions post-processing</h2><span class="line"></span></div>
+          <div class="block fold" data-fold="post">
+            <div class="block-h"><h2>Post-processing</h2><span class="line"></span></div>
             <div class="opts row">
               <label class="opt"><input type="checkbox" id="optRemoveGaps" checked><span class="box"></span><span>Remove Gaps</span></label>
               <label class="opt"><input type="checkbox" id="optRemovePunct"><span class="box"></span><span>Remove Punctuation</span></label>
@@ -350,7 +369,7 @@
           </div>
 
           <div class="grid2">
-            <div class="block">
+            <div class="block fold" data-fold="create">
               <div class="block-h"><h2>Create</h2><span class="line"></span></div>
               <div class="field mt0"><label>Add MOGRTs to</label><select class="select" id="createTarget"></select></div>
               <div class="field"><label>Process duration</label>
@@ -365,7 +384,7 @@
                 <div class="progress-label"><span id="createMsg"></span><span id="createPct"></span></div>
               </div>
             </div>
-            <div class="block">
+            <div class="block fold" data-fold="update">
               <div class="block-h"><h2>Update</h2><span class="line"></span></div>
               <div class="field mt0"><label>Update MOGRTs on</label><select class="select" id="updateTarget"></select></div>
               <div class="field"><label>Process duration</label>

@@ -118,6 +118,7 @@
   function setBusy(label) {
     state.busy = label ? { label: label, cancelled: false } : null;
     $('#btnStop').disabled = !label;
+    $('#miniStop').disabled = !label;
     $('#topDot').className = 'dot ' + (label ? 'busy' : state.backend.online ? 'on' : 'off');
     if (label) status(esc(label) + '…', true);
     return state.busy;
@@ -237,7 +238,7 @@
     if (!HERO[view]) return;
     state.settings.view = view;
     saveSettings();
-    $$('#nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.go === view); });
+    $$('#nav button, #mtabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.go === view); });
     $$('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + view); });
     $('#scroll').scrollTop = 0;
     renderHero();
@@ -304,6 +305,8 @@
   function renderSequence() {
     var s = state.seq;
     $('#sideSeqName').textContent = s ? s.name : '';
+    $('#miniSeq').textContent = s ? s.name + ' · ' + s.width + 'x' + s.height : 'No sequence';
+    $('#miniSeq').title = s ? s.name : '';
     var labels = {};
     if (state.analysis) state.analysis.tracks.forEach(function (t) { labels[t.index] = t; });
     var side = $('#sideTracks');
@@ -683,6 +686,8 @@
     var badge = $('#badgeDirty');
     badge.textContent = n;
     badge.classList.toggle('hide', !n);
+    $('#badgeDirty2').textContent = n;
+    $('#badgeDirty2').classList.toggle('hide', !n);
     var info = $('#dockInfo');
     if (!T) { info.innerHTML = 'No transcript'; return; }
     if (!T.binding) { info.innerHTML = T.captions.length + ' captions · <b>not placed yet</b> · use Start Over or Captions → Add MOGRTs'; return; }
@@ -1522,6 +1527,8 @@
     $('#stDevice').textContent = useGpu ? (g.name || 'GPU').replace(/NVIDIA GeForce /, '') : 'CPU';
     $('#engDevice').textContent = useGpu ? g.name : 'CPU';
         $('#sbGpu').textContent = useGpu ? 'GPU' : 'CPU';
+    $('#miniGpuTxt').textContent = !state.backend.online ? 'Engine off' : useGpu ? (g.name || 'GPU').replace(/NVIDIA GeForce /, '') : 'CPU';
+    $('#miniDot').className = 'dot ' + (state.backend.online ? 'on' : 'off');
   }
 
   /* ========================================================== BACKEND */
@@ -1707,6 +1714,40 @@
     $$('input[name=updateRange]').forEach(function (r) { r.onchange = function () { s.updateRange = r.value; saveSettings(); }; });
   }
 
+  var FOLD_OPEN = { insert: true, lines: false, chars: false, post: false, create: true, update: true };
+
+  function applyFolds() {
+    var compact = document.body.classList.contains('compact');
+    var saved = state.settings.folds || {};
+    $$('.fold').forEach(function (f) {
+      var k = f.dataset.fold;
+      var open = saved[k] != null ? saved[k] : FOLD_OPEN[k] !== false;
+      f.classList.toggle('closed', compact && !open);
+    });
+  }
+
+  function wireFolds() {
+    $$('.fold > .block-h').forEach(function (h) {
+      h.addEventListener('click', function (e) {
+        if (e.target.closest('button, select, input')) return;
+        var f = h.parentNode;
+        var willOpen = f.classList.contains('closed');
+        state.settings.folds = state.settings.folds || {};
+        state.settings.folds[f.dataset.fold] = willOpen;
+        saveSettings();
+        f.classList.toggle('closed', !willOpen);
+      });
+    });
+  }
+
+  function fitLayout() {
+    var compact = window.innerWidth < 900;
+    if (document.body.classList.contains('compact') !== compact) {
+      document.body.classList.toggle('compact', compact);
+      applyFolds();
+    }
+  }
+
   function showSource() {
     var v = state.settings.source;
     $('#srcAuto').classList.toggle('hide', v !== 'auto');
@@ -1720,7 +1761,11 @@
     for (var i = 0; i < 36; i++) dots += '<i' + (i % 7 === 3 ? ' style="opacity:.35"' : '') + '></i>';
     $('#orbitDots').innerHTML = dots;
     if (window.EVDemo) window.EVDemo.seed(Store), state.library = Store.get('library', state.library), state.presets = Store.get('presets', []), state.rules = Store.get('rules', []);
+    fitLayout();
+    window.addEventListener('resize', debounce(fitLayout, 80));
     wire();
+    wireFolds();
+    applyFolds();
     showSource();
     renderModelSelect();
     renderDevice();
