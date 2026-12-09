@@ -101,7 +101,8 @@ if (-not $SkipPython) {
     python    = (Join-Path $Venv 'Scripts\pythonw.exe')
     installed = (Get-Date).ToString('s')
   }
-  $info | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $DataDir 'install.json')
+  # Write UTF-8 without a BOM: the panel reads this with JSON.parse.
+  [IO.File]::WriteAllText((Join-Path $DataDir 'install.json'), ($info | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
   Say "Engine ready. Settings and models live in $DataDir" 'Green'
 }
 

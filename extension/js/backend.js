@@ -29,7 +29,29 @@
 
   function installInfo() {
     // install.ps1 writes %APPDATA%\Eavesdrop\install.json with the repo + venv paths
-    return window.EVStore ? EVStore.get('install', null) : null;
+    var info = window.EVStore ? EVStore.get('install', null) : null;
+    if (info && info.python) return info;
+    return guessInstall();
+  }
+
+  /** No install.json (or unreadable): look for backend\.venv next to the real extension folder. */
+  function guessInstall() {
+    if (!CEP.node) return null;
+    try {
+      var fs = CEP.node('fs'), path = CEP.node('path');
+      var ext = CEP.extensionPath();
+      if (!ext) return null;
+      try { ext = fs.realpathSync(ext); } catch (e) { /* not a junction */ }
+      var repo = path.dirname(ext);
+      var backend = path.join(repo, 'backend');
+      var py = path.join(backend, '.venv', 'Scripts', 'pythonw.exe');
+      if (!fs.existsSync(py)) py = path.join(backend, '.venv', 'Scripts', 'python.exe');
+      if (!fs.existsSync(py)) py = path.join(backend, '.venv', 'bin', 'python');
+      if (!fs.existsSync(py)) return null;
+      return { repo: repo, backend: backend, python: py, guessed: true };
+    } catch (e) {
+      return null;
+    }
   }
 
   var Backend = {
@@ -52,8 +74,11 @@
     /** Start pythonw -m eavesdrop.server from the installed venv. */
     start: function () {
       if (Backend.mock) return Promise.resolve(true);
+      if (!CEP.node) {
+        return Promise.reject(new Error('Premiere did not give the panel Node.js, so it cannot start the engine. Run install\\Start Engine (debug).bat, then press Engine.'));
+      }
       var info = installInfo();
-      if (!CEP.node || !info || !info.python) {
+      if (!info || !info.python) {
         return Promise.reject(new Error('Engine not installed yet. Run install\\Install Eavesdrop.bat once.'));
       }
       var cp = CEP.node('child_process');

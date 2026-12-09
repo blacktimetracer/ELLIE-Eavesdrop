@@ -42,7 +42,10 @@
         if (fs) {
           var p = Store.path(name + '.json');
           if (!fs.existsSync(p)) return fallback;
-          return JSON.parse(fs.readFileSync(p, 'utf8'));
+          var text = fs.readFileSync(p, 'utf8');
+          // Windows PowerShell 5.1 writes UTF-8 with a byte-order mark, which JSON.parse rejects.
+          if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+          return JSON.parse(text);
         }
         var raw = window.localStorage.getItem('eavesdrop:' + name);
         return raw ? JSON.parse(raw) : fallback;
