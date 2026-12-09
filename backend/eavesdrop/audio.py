@@ -118,6 +118,9 @@ def render_track(
 ) -> np.ndarray:
     """Lay a track's clips onto a silent buffer covering [range_start, range_end)."""
     clips = list(clips)
+    range_start = max(0.0, range_start)
+    if range_end - range_start > 12 * 3600:
+        raise ValueError(f"Refusing to build {(range_end - range_start) / 3600:.0f} hours of audio; the range looks wrong.")
     total = max(0, int(round((range_end - range_start) * SR)))
     out = np.zeros(total, dtype=np.float32)
     for idx, clip in enumerate(clips):

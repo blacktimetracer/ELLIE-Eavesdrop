@@ -283,8 +283,13 @@
   function seqRange(which) {
     var s = state.seq;
     if (!s) return [0, 0];
-    if (which === 'inout' && s.outPoint > s.inPoint && (s.inPoint > 0.001 || s.outPoint < s.duration - 0.001)) return [s.inPoint, s.outPoint];
-    return [0, s.duration];
+    var dur = Math.max(0, +s.duration || 0);
+    var a = +s.inPoint, b = +s.outPoint;
+    // Premiere reports unset in/out points as values far outside the sequence; treat those as "whole sequence".
+    if (!(a >= 0 && a < dur)) a = 0;
+    if (!(b > 0 && b <= dur)) b = dur;
+    if (which === 'inout' && b > a && (a > 0.001 || b < dur - 0.001)) return [a, b];
+    return [0, dur];
   }
 
   function aspectOfSeq() {

@@ -98,6 +98,30 @@ def h_models_custom(body):
     return {"ok": True, "id": spec.id}
 
 
+MAX_RANGE_S = 6 * 3600  # one float32 buffer per track: 6 h is ~1.4 GB per track at 16 kHz
+
+
+def _clamp_range(start: float, end: float, tracks: list[dict]) -> tuple[float, float]:
+    """Keep the processed range on the timeline and inside the audio that is actually there.
+
+    Premiere reports an unset in/out point as a sentinel far outside the sequence
+    (an in point around -400000 s), which once asked for a 24 GB buffer.
+    """
+    start = max(0.0, float(start))
+    end = float(end)
+    ends = [float(c["end"]) for t in tracks for c in t.get("clips", []) if c.get("end") is not None]
+    if ends:
+        end = min(end, max(ends))
+    if not end > start:
+        raise ValueError("The processed range is empty. Check the sequence in/out points.")
+    if end - start > MAX_RANGE_S:
+        raise ValueError(
+            f"The processed range is {(end - start) / 3600:.1f} hours long. Set in/out points "
+            f"around the part to transcribe (up to {MAX_RANGE_S // 3600} hours at a time)."
+        )
+    return start, end
+
+
 def _render_tracks(job, tracks: list[dict], start: float, end: float, p0: float, p1: float) -> dict:
     from .audio import ClipSpec, render_track
 
@@ -116,8 +140,8 @@ def _render_tracks(job, tracks: list[dict], start: float, end: float, p0: float,
 
 
 def h_analyze(body):
-    start, end = float(body["rangeStart"]), float(body["rangeEnd"])
     tracks = body.get("tracks", [])
+    start, end = _clamp_range(body["rangeStart"], body["rangeEnd"], tracks)
 
     def run(job):
         from .dialogue import analyze_track
@@ -140,7 +164,7 @@ def h_analyze(body):
 
 
 def h_transcribe(body):
-    start, end = float(body["rangeStart"]), float(body["rangeEnd"])
+    start, end = _clamp_range(body["rangeStart"], body["rangeEnd"], body.get("tracks", []))
     wanted = [int(i) for i in body.get("trackIndexes", [])]
 
     def run(job):

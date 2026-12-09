@@ -207,6 +207,9 @@ EV.getSequenceInfo = function () {
   try { inP = EV.secs(seq.getInPointAsTime()); outP = EV.secs(seq.getOutPointAsTime()); } catch (e3) {
     try { inP = parseFloat(seq.getInPoint()); outP = parseFloat(seq.getOutPoint()); } catch (e4) {}
   }
+  // Unset in/out points come back as sentinels far outside the sequence (e.g. -400000 s): clamp them.
+  if (!(inP >= 0) || inP >= duration) inP = 0;
+  if (!(outP > 0) || outP > duration) outP = duration;
   if (!(outP > inP)) { inP = 0; outP = duration; }
 
   var info = {
