@@ -227,7 +227,7 @@
           tr.push(rec);
           return rec;
         });
-        return delay({ created: created, errors: [] }, 90);
+        return delay({ created: created, errors: [], report: { copied: Math.max(0, created.length - 1), imported: created.length ? 1 : 0, fastOff: '' } }, 90);
       case 'updateCaptions':
         var items = timeline[a.trackIndex] || [];
         var updated = [], missing = [];

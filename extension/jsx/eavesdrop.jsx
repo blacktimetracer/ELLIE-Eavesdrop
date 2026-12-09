@@ -336,28 +336,110 @@ EV.writeCaption = function (comp, item, a) {
   return changed;
 };
 
+/*
+ * Fast placement: import the MOGRT once, then place more copies of the project item
+ * Premiere made for it (track.overwriteClip) instead of unpacking the .mogrt again for
+ * every caption. Each copy is its own graphic, so text and timing are set per caption.
+ * If copies can't be made or edited on this Premiere build, fall back to importMGT.
+ */
+EV._mgtItems = {}; // mogrtPath -> ProjectItem from the first import (kept between calls)
+EV._fastOff = {};  // mogrtPath -> true once copying has failed here
+
+EV.findNewClip = function (track, ticks, tpf, known) {
+  // captions go in left to right, so the new clip is near the end of the track
+  for (var i = track.clips.numItems - 1; i >= 0; i--) {
+    var c = track.clips[i];
+    var cs = parseFloat(c.start.ticks);
+    if (cs < ticks - tpf * 2) break;
+    if (Math.abs(cs - ticks) <= tpf && !known[EV.nodeId(c) || ('t' + cs)]) return c;
+  }
+  return null;
+};
+
+EV.placeCopy = function (seq, track, item, s, tpf, known) {
+  if (!item) return null;
+  try {
+    track.overwriteClip(item, String(s / EV_TICKS));
+  } catch (e) {
+    return null;
+  }
+  return EV.findNewClip(track, s, tpf, known);
+};
+
 /**
- * Place caption MOGRTs. a = {mogrtPath, trackIndex, items:[{c,s,e,text,line1,line2}], textParam, text2Param, props}
+ * Place caption MOGRTs. a = {mogrtPath, trackIndex, items:[{c,s,e,text,line1,line2}], textParam, text2Param, props, fast}
  */
 EV.insertCaptions = function (a) {
   var seq = EV.seq();
   var f = new File(a.mogrtPath);
   if (!f.exists) throw new Error('MOGRT not found: ' + a.mogrtPath);
-  EV.videoTrack(seq, a.trackIndex);
+  var track = EV.videoTrack(seq, a.trackIndex);
   var tpf = EV.ticksPerFrame(seq);
+  var key = f.fsName;
+  var fast = a.fast !== false && !EV._fastOff[key];
   var created = [], errors = [];
-  var report = { missingParams: {}, keyframed: {}, failedParams: {} };
+  var report = { missingParams: {}, keyframed: {}, failedParams: {}, copied: 0, imported: 0, fastOff: '' };
+  var known = {};
+  var prev = null; // last caption placed: {clip, item, text, raw}, to check copies don't share text
   for (var i = 0; i < a.items.length; i++) {
     var it = a.items[i];
     try {
       var s = EV.snap(seq, it.s), e = EV.snap(seq, it.e);
       if (e - s < tpf) e = s + tpf;
-      var clip = seq.importMGT(f.fsName, String(s), a.trackIndex, 0);
-      if (!clip) throw new Error('importMGT returned nothing');
+      var clip = null, comp = null;
+      if (fast && EV._mgtItems[key]) {
+        clip = EV.placeCopy(seq, track, EV._mgtItems[key], s, tpf, known);
+        comp = clip ? EV.mgtComponent(clip) : null;
+        if (!clip || !comp || !EV.findParam(comp, a.textParam)) {
+          if (clip) { try { clip.remove(false, true); } catch (er) {} }
+          fast = false;
+          if (clip) EV._fastOff[key] = true; // copies can't be edited: stop trying for this MOGRT
+          else delete EV._mgtItems[key];    // the project item may be gone: import a fresh one next time
+          report.fastOff = clip ? 'copies of this MOGRT have no editable text' : 'Premiere would not place a copy';
+          clip = null; comp = null;
+        }
+      }
+      var wasCopy = !!clip;
+      if (clip) {
+        report.copied++;
+      } else {
+        clip = seq.importMGT(key, String(s), a.trackIndex, 0);
+        if (!clip) throw new Error('importMGT returned nothing');
+        comp = EV.mgtComponent(clip);
+        report.imported++;
+        if (fast && !EV._mgtItems[key]) {
+          var pi = null;
+          try { pi = clip.projectItem; } catch (er2) {}
+          if (pi) EV._mgtItems[key] = pi;
+          else { fast = false; EV._fastOff[key] = true; report.fastOff = 'imported MOGRTs have no project item on this Premiere build'; }
+        }
+      }
       clip.end = EV.time(e);
-      var comp = EV.mgtComponent(clip);
       EV.applyPropsTo(comp, a.props, report);
       EV.writeCaption(comp, it, a);
+      known[EV.nodeId(clip) || ('t' + parseFloat(clip.start.ticks))] = 1;
+      // First two copies: make sure writing this caption did not also change the one before it (shared graphic).
+      if (wasCopy && report.copied <= 2 && prev && prev.text !== (it.text || '')) {
+        var p0 = EV.findParam(EV.mgtComponent(prev.clip), a.textParam);
+        if (p0 && EV.getText(p0) !== prev.raw) {
+          // Shared: take the copy out, import this caption properly, then put the previous text back.
+          fast = false; EV._fastOff[key] = true; report.fastOff = 'copies shared their text';
+          delete known[EV.nodeId(clip) || ('t' + parseFloat(clip.start.ticks))];
+          try { clip.remove(false, true); } catch (er3) {}
+          report.copied--;
+          clip = seq.importMGT(key, String(s), a.trackIndex, 0);
+          if (!clip) throw new Error('importMGT returned nothing');
+          comp = EV.mgtComponent(clip);
+          report.imported++;
+          clip.end = EV.time(e);
+          EV.applyPropsTo(comp, a.props, report);
+          EV.writeCaption(comp, it, a);
+          known[EV.nodeId(clip) || ('t' + parseFloat(clip.start.ticks))] = 1;
+          EV.writeCaption(EV.mgtComponent(prev.clip), prev.item, a);
+        }
+      }
+      var pf = EV.findParam(comp, a.textParam);
+      prev = { clip: clip, item: it, text: it.text || '', raw: pf ? EV.getText(pf) : '' };
       created.push({ c: it.c, nodeId: EV.nodeId(clip), s: s / EV_TICKS, e: e / EV_TICKS, text: it.text });
     } catch (err) {
       errors.push({ c: it.c, error: String(err.message || err) });

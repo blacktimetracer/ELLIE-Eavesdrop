@@ -28,6 +28,7 @@
       line2Field: '',
       singleWord: false,
       captionTrack: true,
+      fastPlace: true,
       pauseSplit: 0.6,
       maxDuration: 0,
       removeGaps: true,
@@ -909,14 +910,14 @@
       ? Host.call('addVideoTrack', {}).then(function (r) { return r.index; })
       : Promise.resolve(+trackIdx);
     var created = [];
-    var target;
+    var target, placeInfo = null;
     return p.then(function (idx) {
       target = idx;
       if (!clearFirst) return null;
       return Host.call('clearTrackRange', { trackIndex: idx, rangeStart: range[0], rangeEnd: range[1], onlyMogrt: true });
     }).then(function () {
       return chunked(items, 20, function (part) {
-        return Host.call('insertCaptions', Object.assign({ mogrtPath: variant.path, trackIndex: target, items: part, props: props }, textFields()));
+        return Host.call('insertCaptions', Object.assign({ mogrtPath: variant.path, trackIndex: target, items: part, props: props, fast: state.settings.cap.fastPlace !== false }, textFields()));
       }, function (i, n) {
         $('#createBar').style.width = Math.round(i / n * 100) + '%';
         $('#createMsg').textContent = 'Placing ' + i + ' / ' + n;
@@ -925,7 +926,11 @@
       }, job);
     }).then(function (results) {
       var errors = [];
-      results.forEach(function (r) { created = created.concat(r.created); errors = errors.concat(r.errors || []); });
+      placeInfo = { copied: 0, imported: 0, fastOff: '' };
+      results.forEach(function (r) {
+        created = created.concat(r.created); errors = errors.concat(r.errors || []);
+        if (r.report) { placeInfo.copied += r.report.copied || 0; placeInfo.imported += r.report.imported || 0; placeInfo.fastOff = placeInfo.fastOff || r.report.fastOff || ''; }
+      });
       var keep = T.binding && T.binding.trackIndex === target && !clearFirst ? T.binding.items.filter(function (it) {
         return !created.some(function (c) { return c.c === it.c; });
       }) : [];
@@ -941,6 +946,8 @@
       renderTranscript();
       var msg = (clearFirst ? 'Rebuilt' : 'Created') + ' <b>' + created.length + '</b> caption MOGRTs on V' + (target + 1) + (errors && errors.length ? ' · ' + errors.length + ' failed' : '') + '.';
       toast(msg, errors && errors.length ? 'warn' : 'ok');
+      if (placeInfo && placeInfo.copied) msg += ' Imported the MOGRT ' + placeInfo.imported + '× and copied it ' + placeInfo.copied + '×.';
+      if (placeInfo && placeInfo.fastOff) msg += ' Copying was turned off for this MOGRT (' + esc(placeInfo.fastOff) + '), so the rest were imported one by one.';
       status(msg);
     }).catch(fail).then(function () { setBusy(null); $('#createBox').classList.add('hide'); });
   }
@@ -1039,6 +1046,7 @@
     $('#charVal').textContent = c.chars[tab];
     $('#optSingleWord').checked = c.singleWord;
     $('#optCaptionTrack').checked = c.captionTrack;
+    $('#optFastPlace').checked = c.fastPlace !== false;
     $('#pauseRange').value = c.pauseSplit;
     $('#pauseVal').textContent = (+c.pauseSplit).toFixed(2) + ' s';
     $('#maxDurRange').value = c.maxDuration;
@@ -1859,6 +1867,7 @@
     };
     $('#optSingleWord').onchange = function (e) { s.cap.singleWord = e.target.checked; capChanged(true); };
     $('#optCaptionTrack').onchange = function (e) { s.cap.captionTrack = e.target.checked; saveSettings(); };
+    $('#optFastPlace').onchange = function (e) { s.cap.fastPlace = e.target.checked; saveSettings(); };
     $('#pauseRange').oninput = function (e) { s.cap.pauseSplit = +e.target.value; $('#pauseVal').textContent = (+e.target.value).toFixed(2) + ' s'; rangeFill(e.target); capChanged(true); };
     $('#maxDurRange').oninput = function (e) { s.cap.maxDuration = +e.target.value; $('#maxDurVal').textContent = +e.target.value ? e.target.value + ' s' : 'off'; rangeFill(e.target); capChanged(true); };
     $('#optRemoveGaps').onchange = function (e) { s.cap.removeGaps = e.target.checked; capChanged(false); };
