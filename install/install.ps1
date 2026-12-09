@@ -47,7 +47,7 @@ Say "Linked $Link -> $Ext" 'Green'
 if (-not $SkipPython) {
   Head "Python engine"
   $py = $null
-  foreach ($ver in '3.12', '3.11', '3.10') {
+  foreach ($ver in '3.12', '3.13', '3.11', '3.10') {
     try {
       $out = & py "-$ver" -c "import sys; print(sys.executable)" 2>$null
       if ($LASTEXITCODE -eq 0 -and $out) { $py = @('py', "-$ver"); break }
@@ -56,12 +56,12 @@ if (-not $SkipPython) {
   if (-not $py) {
     try {
       $ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
-      if ($ver -in @('3.10', '3.11', '3.12')) { $py = @('python') }
+      if ($ver -in @('3.10', '3.11', '3.12', '3.13')) { $py = @('python') }
     } catch {}
   }
   if (-not $py) {
     if (Get-Command winget -ErrorAction SilentlyContinue) {
-      Say "Python 3.10-3.12 not found. Installing Python 3.12 with winget..." 'Yellow'
+      Say "Python 3.10-3.13 not found. Installing Python 3.12 with winget..." 'Yellow'
       winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
       $py = @('py', '-3.12')
     } else {

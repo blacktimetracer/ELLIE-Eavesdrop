@@ -40,7 +40,7 @@ Parakeet runs through [onnx-asr](https://github.com/istupakov/onnx-asr) on ONNX 
 1. Double-click **`install\Install Eavesdrop.bat`**. It
    - allows unsigned CEP panels (`PlayerDebugMode` for CSXS 9 to 12),
    - links `extension\` into `%APPDATA%\Adobe\CEP\extensions\com.ellie.eavesdrop`,
-   - finds Python 3.10 to 3.12 (installs 3.12 with winget if missing), builds `backend\.venv` and installs the engine with CUDA support (cuBLAS + cuDNN come as pip wheels, no CUDA toolkit needed).
+   - finds Python 3.10 to 3.13 (installs 3.12 with winget if missing), builds `backend\.venv` and installs the engine with CUDA support (cuBLAS + cuDNN come as pip wheels, no CUDA toolkit needed).
 2. Restart Premiere Pro → **Window → Extensions → Eavesdrop**.
 3. Open **Models**, download *Parakeet TDT 0.6B v2* (English) and *Whisper Large v3* (Arabic).
 4. **Library → Import MOGRT** and add your caption templates.
