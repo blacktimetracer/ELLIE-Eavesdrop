@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="9.0" ExtensionBundleId="com.ellie.eavesdrop" ExtensionBundleVersion="0.1.0" ExtensionBundleName="Eavesdrop"
+<ExtensionManifest Version="9.0" ExtensionBundleId="com.ellie.eavesdrop" ExtensionBundleVersion="0.2.0" ExtensionBundleName="Eavesdrop"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.ellie.eavesdrop.panel" Version="0.1.0"/>
+    <Extension Id="com.ellie.eavesdrop.panel" Version="0.2.0"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>

@@ -123,7 +123,7 @@
   /* ------------------------------------------------------------ backend */
   EVBackend.mock = function (method, url, body) {
     if (url === '/status') {
-      return delay({ ok: true, version: '0.1.0-demo', host: 'KUM0', gpu: { cuda: true, name: 'NVIDIA GeForce RTX 4080', memory_mb: 16376 }, modelsDir: 'C:\\Users\\Arukami\\AppData\\Roaming\\Eavesdrop\\models', loaded: 'parakeet-tdt-0.6b-v2' }, 60);
+      return delay({ ok: true, version: '0.2.0-demo', host: 'KUM0', gpu: { cuda: true, name: 'NVIDIA GeForce RTX 4080', memory_mb: 16376 }, modelsDir: 'C:\\Users\\Arukami\\AppData\\Roaming\\Eavesdrop\\models', loaded: 'parakeet-tdt-0.6b-v2' }, 60);
     }
     if (url === '/models') {
       return delay({ models: catalog.map(function (m) {
