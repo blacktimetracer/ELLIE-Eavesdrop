@@ -1064,15 +1064,45 @@
 
   /* ========================================================== LIBRARY */
 
+  // "16x9", "16-9", "16 9", "16:9", "16_9", "16.9", "16•9", "16×9" ... any single non-letter separator (or x).
+  var SEP = '(?:\\s*(?:[xX]|[^A-Za-z0-9\\s])\\s*|\\s+)';
+  var ASPECT_NUM = [
+    ['16x9', new RegExp('(^|[^0-9])16' + SEP + '9(?![0-9])', 'g')],
+    ['9x16', new RegExp('(^|[^0-9])9' + SEP + '16(?![0-9])', 'g')],
+    ['1x1', new RegExp('(^|[^0-9])1' + SEP + '1(?![0-9])', 'g')]
+  ];
+  var ASPECT_WORDS = [
+    ['16x9', /\b(landscape|horizontal|widescreen|wide)\b/ig],
+    ['9x16', /\b(portrait|vertical)\b/ig],
+    ['1x1', /\b(square)\b/ig]
+  ];
+
+  /** Aspect named in a file or folder name ("16•9 Akira", "Portrait"), or null. Numbers beat words. */
+  function aspectOf(text) {
+    text = String(text || '').replace(/\.mogrt$/i, '');
+    var lists = [ASPECT_NUM, ASPECT_WORDS];
+    for (var l = 0; l < lists.length; l++) {
+      for (var i = 0; i < lists[l].length; i++) {
+        var rx = lists[l][i][1]; rx.lastIndex = 0;
+        if (rx.test(text)) { rx.lastIndex = 0; return lists[l][i][0]; }
+      }
+    }
+    return null;
+  }
+
   function guessAspect(name, w, h) {
+    var a = aspectOf(name);
+    if (a) return a;
     if (w && h) { var r = w / h; return r > 1.2 ? '16x9' : r < 0.83 ? '9x16' : '1x1'; }
-    if (/9\s*[-x:×_ ]\s*16|vertical|portrait|story|reel/i.test(name)) return '9x16';
-    if (/1\s*[-x:×_ ]\s*1|square/i.test(name)) return '1x1';
     return '16x9';
   }
 
+  /** Style name with the aspect taken out: "16•9 Akira Subtitles.mogrt" -> "Akira Subtitles". May be ''. */
   function cleanStyleName(name) {
-    return name.replace(/\.mogrt$/i, '').replace(/(^|[\s_-])(16\s*[-x:×]\s*9|9\s*[-x:×]\s*16|1\s*[-x:×]\s*1|vertical|square|landscape|portrait)(?=$|[\s_-])/ig, ' ').replace(/[_\s-]+/g, ' ').trim() || name;
+    var s = String(name || '').replace(/\.mogrt$/i, '');
+    ASPECT_NUM.forEach(function (pair) { pair[1].lastIndex = 0; s = s.replace(pair[1], '$1 '); });
+    ASPECT_WORDS.forEach(function (pair) { pair[1].lastIndex = 0; s = s.replace(pair[1], ' '); });
+    return s.replace(/^[\s_\-.()\[\]]+|[\s_\-.()\[\]]+$/g, '').replace(/[_\s]+/g, ' ').replace(/\(\s*\)|\[\s*\]/g, '').trim();
   }
 
   function importMogrt(intoStyleId, forceAspect) {
@@ -1094,30 +1124,43 @@
    * from the MOGRT (or file) name with the aspect words stripped, so "9-16 Bold Pop" and
    * "16x9 Bold Pop" become two versions of "Bold Pop".
    */
-  function importPaths(items, intoStyleId, forceAspect) {
-    var p = Promise.resolve();
-    var lastId = null;
+  function importPaths(items, intoStyleId, forceAspect, opts) {
+    opts = opts || {};
+    var lastId = null, done = 0, inspect = false;
+    // Start the engine once (it reads names, text fields and thumbnails); without it, import by file name.
+    var p = Backend.ensure().then(function () { inspect = true; }, function () { inspect = false; });
     items.forEach(function (item) {
       var src = item.path;
       p = p.then(function () {
-        return Backend.ensure().then(function () { return Backend.post('/mogrt/inspect', { path: src }); }).catch(function () { return null; });
+        if (opts.progress) opts.progress(++done, items.length);
+        return inspect ? Backend.post('/mogrt/inspect', { path: src }).catch(function () { return null; }) : null;
       }).then(function (info) {
         var file = Store.basename(src);
-        var aspect = forceAspect || (info && info.aspect) || guessAspect(file, info && info.width, info && info.height);
-        var name = item.folder ? item.folder.trim() : cleanStyleName((info && info.name) || file);
+        var folders = (item.folders || (item.folder ? [item.folder] : [])).slice().reverse(); // nearest first
+        // Aspect: forced slot > file name > folder names (Landscape / Portrait / Square) > MOGRT size.
+        var aspect = forceAspect || aspectOf(file);
+        for (var i = 0; !aspect && i < folders.length; i++) aspect = aspectOf(folders[i]);
+        if (!aspect) aspect = (info && info.aspect) || guessAspect(file, info && info.width, info && info.height);
+        // Style name: file name without the aspect > nearest folder that isn't just an aspect > MOGRT's own name.
+        var name = cleanStyleName(file);
+        for (var j = 0; !name && j < folders.length; j++) name = cleanStyleName(folders[j]);
+        if (!name && info && info.name) name = cleanStyleName(info.name);
+        if (!name) name = file.replace(/\.mogrt$/i, '');
         var style = intoStyleId ? state.library.styles.filter(function (s) { return s.id === intoStyleId; })[0]
           : state.library.styles.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
         if (!style) {
           style = { id: X.uid('st'), name: name, client: '', variants: {}, defaults: {} };
           state.library.styles.push(style);
         }
-        var dest = Store.importFile(src, style.id);
+        // Files from the MOGRT folder are used where they are; picked files are copied into the library.
+        var dest = opts.inPlace ? src : Store.importFile(src, style.id);
+        var thumb = info && info.thumbnail ? Store.saveDataUrl(info.thumbnail, 'thumbs/' + style.id + '-' + aspect) : null;
         style.variants[aspect] = {
           file: file,
           path: dest,
           source: src,
           params: info && info.params ? info.params : [{ name: 'Text', type: 'text' }],
-          thumb: info && info.thumbnail ? info.thumbnail : null,
+          thumb: thumb,
           width: info && info.width, height: info && info.height,
           imported: new Date().toISOString()
         };
@@ -1152,16 +1195,25 @@
     if (dropScanning) { dropAgain = true; return dropScanning; }
     var dir = dropFolder();
     var seen = state.library.seen || (state.library.seen = {});
+    // Rescan also brings back folder MOGRTs that were removed from the library; the automatic scan only adds new or changed files.
+    var inLib = {};
+    if (manual) state.library.styles.forEach(function (st) {
+      Object.keys(st.variants || {}).forEach(function (k) { var v = st.variants[k]; if (v && v.source) inLib[String(v.source).toLowerCase()] = 1; });
+    });
     var todo = Store.listMogrts(dir, state.settings.dropSubfolders !== false).filter(function (f) {
       var key = f.path.toLowerCase();
-      return seen[key] !== f.size + ':' + f.mtime;
+      return seen[key] !== f.size + ':' + f.mtime || (manual && !inLib[key]);
     });
     if (!todo.length) {
       if (manual) toast('No new MOGRTs in your folder.', 'ok');
       renderDropInfo();
       return Promise.resolve(0);
     }
-    dropScanning = importPaths(todo, null, null).then(function (n) {
+    dropScanning = importPaths(todo, null, null, {
+      inPlace: true,
+      progress: function (i, n) { status('Adding MOGRTs from your folder: ' + i + ' of ' + n + '…', true); }
+    }).then(function (n) {
+      status('Added ' + n + ' MOGRT' + (n > 1 ? 's' : '') + ' from your MOGRT folder.');
       todo.forEach(function (f) { seen[f.path.toLowerCase()] = f.size + ':' + f.mtime; });
       saveLibrary();
       toast('Added ' + n + ' MOGRT' + (n > 1 ? 's' : '') + ' from your MOGRT folder.', 'ok');

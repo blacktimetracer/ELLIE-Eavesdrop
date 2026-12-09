@@ -128,18 +128,18 @@
       if (!fs || !dir || !fs.existsSync(dir)) return [];
       var out = [];
       var maxDepth = subfolders === false ? 0 : 12;
-      function walk(d, folder, depth) {
+      function walk(d, folders, depth) {
         var names = [];
         try { names = fs.readdirSync(d); } catch (e) { return; }
         names.forEach(function (n) {
           if (n.charAt(0) === '.' || n.charAt(0) === '~') return;
           var full = path.join(d, n), st;
           try { st = fs.statSync(full); } catch (e) { return; }
-          if (st.isDirectory()) { if (depth < maxDepth) walk(full, n, depth + 1); }
-          else if (/\.mogrt$/i.test(n)) out.push({ path: full, folder: folder, size: st.size, mtime: Math.round(st.mtimeMs) });
+          if (st.isDirectory()) { if (depth < maxDepth) walk(full, folders.concat([n]), depth + 1); }
+          else if (/\.mogrt$/i.test(n)) out.push({ path: full, folder: folders.length ? folders[folders.length - 1] : '', folders: folders.slice(), size: st.size, mtime: Math.round(st.mtimeMs) });
         });
       }
-      walk(dir, '', 0);
+      walk(dir, [], 0);
       return out;
     },
 
@@ -164,6 +164,24 @@
         var cmd = proc.platform === 'win32' ? 'explorer' : 'open';
         cp.spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).unref();
       } catch (e) { /* ignore */ }
+    },
+
+    /**
+     * Save a data: URL (a MOGRT thumbnail) as a file under the data folder and return a file:// URL,
+     * so library.json stays small. In a browser preview the data URL is returned as it is.
+     */
+    saveDataUrl: function (dataUrl, name) {
+      var m = /^data:image\/([a-z0-9+]+);base64,(.*)$/i.exec(String(dataUrl || ''));
+      if (!fs || !m) return dataUrl || null;
+      try {
+        var ext = m[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+        var abs = Store.path(name + '.' + ext);
+        mkdirp(path.dirname(abs));
+        fs.writeFileSync(abs, CEP.node('buffer').Buffer.from(m[2], 'base64'));
+        return 'file:///' + encodeURI(abs.replace(/\\/g, '/').replace(/^\/+/, '')) + '?v=' + Date.now();
+      } catch (e) {
+        return dataUrl;
+      }
     },
 
     exists: function (abs) { return fs ? fs.existsSync(abs) : false; },

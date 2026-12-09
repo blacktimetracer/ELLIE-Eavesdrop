@@ -630,6 +630,8 @@
     withDefaults: withDefaults
   };
 
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.EVT = api;
+  // Inside Premiere the panel runs with Node enabled, so `module` exists there too:
+  // always publish on window as well, or the panel would never see EVT.
+  if (root) root.EVT = api;
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);
