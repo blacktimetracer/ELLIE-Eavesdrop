@@ -44,7 +44,8 @@
     find: { caseSensitive: false, wholeWord: true, regex: false },
     txView: 'lines',
     trackSel: {},
-    dropFolder: '' // '' = Documents\Eavesdrop MOGRTs
+    dropFolder: '', // '' = Documents\Eavesdrop MOGRTs
+    dropSubfolders: true
   };
 
   var state = {
@@ -1151,7 +1152,7 @@
     if (dropScanning) { dropAgain = true; return dropScanning; }
     var dir = dropFolder();
     var seen = state.library.seen || (state.library.seen = {});
-    var todo = Store.listMogrts(dir).filter(function (f) {
+    var todo = Store.listMogrts(dir, state.settings.dropSubfolders !== false).filter(function (f) {
       var key = f.path.toLowerCase();
       return seen[key] !== f.size + ':' + f.mtime;
     });
@@ -1187,6 +1188,8 @@
     if (!el) return;
     el.textContent = Store.persistent ? dropFolder() : 'Documents\\Eavesdrop MOGRTs';
     el.title = el.textContent;
+    var sub = $('#dropSubfolders');
+    if (sub) sub.checked = state.settings.dropSubfolders !== false;
   }
 
   function chooseDropFolder() {
@@ -1734,6 +1737,13 @@
   };
 
   function wire() {
+    var dropSub = $('#dropSubfolders');
+    if (dropSub) dropSub.onchange = function () {
+      state.settings.dropSubfolders = dropSub.checked;
+      saveSettings();
+      if (dropSub.checked) scanDropFolder(true);
+      else toast('Only MOGRTs at the top of the folder will be added. Ones already in your Library stay.', 'ok');
+    };
     document.addEventListener('click', function (e) {
       var a = e.target.closest('[data-action]');
       if (a && ACTIONS[a.dataset.action]) { e.preventDefault(); ACTIONS[a.dataset.action](a); return; }

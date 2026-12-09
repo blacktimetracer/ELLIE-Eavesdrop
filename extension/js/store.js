@@ -119,10 +119,15 @@
 
     ensureDir: function (abs) { mkdirp(abs); return abs; },
 
-    /** .mogrt files in dir and one level of subfolders: [{path, folder, size, mtime}]. folder is '' at the top level. */
-    listMogrts: function (dir) {
+    /**
+     * .mogrt files in dir: [{path, folder, size, mtime}]. With subfolders on, every nested
+     * folder is searched too (up to 12 levels) and folder is the name of the folder the file
+     * sits in; folder is '' at the top level.
+     */
+    listMogrts: function (dir, subfolders) {
       if (!fs || !dir || !fs.existsSync(dir)) return [];
       var out = [];
+      var maxDepth = subfolders === false ? 0 : 12;
       function walk(d, folder, depth) {
         var names = [];
         try { names = fs.readdirSync(d); } catch (e) { return; }
@@ -130,7 +135,7 @@
           if (n.charAt(0) === '.' || n.charAt(0) === '~') return;
           var full = path.join(d, n), st;
           try { st = fs.statSync(full); } catch (e) { return; }
-          if (st.isDirectory()) { if (depth < 1) walk(full, n, depth + 1); }
+          if (st.isDirectory()) { if (depth < maxDepth) walk(full, n, depth + 1); }
           else if (/\.mogrt$/i.test(n)) out.push({ path: full, folder: folder, size: st.size, mtime: Math.round(st.mtimeMs) });
         });
       }
