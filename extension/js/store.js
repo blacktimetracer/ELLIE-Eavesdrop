@@ -108,6 +108,59 @@
       return path.join(dir, safeName(name));
     },
 
+    /** Default drop folder for bulk MOGRTs: Documents\Eavesdrop MOGRTs (created on first use). */
+    defaultDropDir: function () {
+      if (!fs) return '';
+      var docs = path.join(os.homedir(), 'Documents');
+      var dir = path.join(fs.existsSync(docs) ? docs : os.homedir(), 'Eavesdrop MOGRTs');
+      mkdirp(dir);
+      return dir;
+    },
+
+    ensureDir: function (abs) { mkdirp(abs); return abs; },
+
+    /** .mogrt files in dir and one level of subfolders: [{path, folder, size, mtime}]. folder is '' at the top level. */
+    listMogrts: function (dir) {
+      if (!fs || !dir || !fs.existsSync(dir)) return [];
+      var out = [];
+      function walk(d, folder, depth) {
+        var names = [];
+        try { names = fs.readdirSync(d); } catch (e) { return; }
+        names.forEach(function (n) {
+          if (n.charAt(0) === '.' || n.charAt(0) === '~') return;
+          var full = path.join(d, n), st;
+          try { st = fs.statSync(full); } catch (e) { return; }
+          if (st.isDirectory()) { if (depth < 1) walk(full, n, depth + 1); }
+          else if (/\.mogrt$/i.test(n)) out.push({ path: full, folder: folder, size: st.size, mtime: Math.round(st.mtimeMs) });
+        });
+      }
+      walk(dir, '', 0);
+      return out;
+    },
+
+    /** Watch a folder (and its subfolders) for changes. Returns a stop function. */
+    watch: function (dir, fn) {
+      if (!fs || !dir) return function () {};
+      try {
+        var w = fs.watch(dir, { recursive: true }, function (ev, name) { if (!name || /\.mogrt$/i.test(String(name))) fn(); });
+        w.on('error', function () { /* folder removed */ });
+        return function () { try { w.close(); } catch (e) { /* closed */ } };
+      } catch (e) {
+        return function () {};
+      }
+    },
+
+    /** Show a folder in Explorer / Finder. */
+    reveal: function (dir) {
+      if (!fs || !dir) return;
+      try {
+        var cp = CEP.node('child_process');
+        var proc = CEP.node('process');
+        var cmd = proc.platform === 'win32' ? 'explorer' : 'open';
+        cp.spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).unref();
+      } catch (e) { /* ignore */ }
+    },
+
     exists: function (abs) { return fs ? fs.existsSync(abs) : false; },
     basename: function (p) { return String(p).split(/[\\/]/).pop(); },
     safeName: safeName

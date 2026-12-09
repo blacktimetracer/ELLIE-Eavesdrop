@@ -43,7 +43,8 @@
     updateRange: 'inout',
     find: { caseSensitive: false, wholeWord: true, regex: false },
     txView: 'lines',
-    trackSel: {}
+    trackSel: {},
+    dropFolder: '' // '' = Documents\Eavesdrop MOGRTs
   };
 
   var state = {
@@ -1080,43 +1081,128 @@
     return pick.then(function (paths) {
       if (!paths || !paths.length) return;
       setBusy('Importing ' + paths.length + ' MOGRT' + (paths.length > 1 ? 's' : ''));
-      var p = Promise.resolve();
-      var lastId = null;
-      paths.forEach(function (src) {
-        p = p.then(function () {
-          return Backend.ensure().then(function () { return Backend.post('/mogrt/inspect', { path: src }); }).catch(function () { return null; });
-        }).then(function (info) {
-          var file = Store.basename(src);
-          var aspect = forceAspect || (info && info.aspect) || guessAspect(file, info && info.width, info && info.height);
-          var name = cleanStyleName((info && info.name) || file);
-          var style = intoStyleId ? state.library.styles.filter(function (s) { return s.id === intoStyleId; })[0]
-            : state.library.styles.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
-          if (!style) {
-            style = { id: X.uid('st'), name: name, client: '', variants: {}, defaults: {} };
-            state.library.styles.push(style);
-          }
-          var dest = Store.importFile(src, style.id);
-          style.variants[aspect] = {
-            file: file,
-            path: dest,
-            params: info && info.params ? info.params : [{ name: 'Text', type: 'text' }],
-            thumb: info && info.thumbnail ? info.thumbnail : null,
-            width: info && info.width, height: info && info.height,
-            imported: new Date().toISOString()
-          };
-          lastId = style.id;
-        });
-      });
-      return p.then(function () {
-        if (!state.library.activeId && lastId) state.library.activeId = lastId;
-        saveLibrary();
-        renderLibrary();
+      return importPaths(paths.map(function (p) { return { path: p }; }), intoStyleId, forceAspect).then(function () {
         toast('Imported ' + paths.length + ' MOGRT' + (paths.length > 1 ? 's' : '') + ' into your library.', 'ok');
       });
     }).catch(fail).then(function () { setBusy(null); });
   }
 
+  /**
+   * Copy MOGRTs into the library. items: [{path, folder?}]. A file in a subfolder of the
+   * drop folder joins the style named after that subfolder; otherwise the style name comes
+   * from the MOGRT (or file) name with the aspect words stripped, so "9-16 Bold Pop" and
+   * "16x9 Bold Pop" become two versions of "Bold Pop".
+   */
+  function importPaths(items, intoStyleId, forceAspect) {
+    var p = Promise.resolve();
+    var lastId = null;
+    items.forEach(function (item) {
+      var src = item.path;
+      p = p.then(function () {
+        return Backend.ensure().then(function () { return Backend.post('/mogrt/inspect', { path: src }); }).catch(function () { return null; });
+      }).then(function (info) {
+        var file = Store.basename(src);
+        var aspect = forceAspect || (info && info.aspect) || guessAspect(file, info && info.width, info && info.height);
+        var name = item.folder ? item.folder.trim() : cleanStyleName((info && info.name) || file);
+        var style = intoStyleId ? state.library.styles.filter(function (s) { return s.id === intoStyleId; })[0]
+          : state.library.styles.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+        if (!style) {
+          style = { id: X.uid('st'), name: name, client: '', variants: {}, defaults: {} };
+          state.library.styles.push(style);
+        }
+        var dest = Store.importFile(src, style.id);
+        style.variants[aspect] = {
+          file: file,
+          path: dest,
+          source: src,
+          params: info && info.params ? info.params : [{ name: 'Text', type: 'text' }],
+          thumb: info && info.thumbnail ? info.thumbnail : null,
+          width: info && info.width, height: info && info.height,
+          imported: new Date().toISOString()
+        };
+        lastId = style.id;
+      });
+    });
+    return p.then(function () {
+      if (!state.library.activeId && lastId) state.library.activeId = lastId;
+      saveLibrary();
+      renderLibrary();
+      return items.length;
+    });
+  }
+
+  /* ---------------------------------------------- MOGRT drop folder */
+
+  function dropFolder() {
+    return state.settings.dropFolder ? Store.ensureDir(state.settings.dropFolder) : Store.defaultDropDir();
+  }
+
+  var dropScanning = null, dropAgain = false, stopWatch = function () {};
+
+  /**
+   * Import every .mogrt in the drop folder that is new or changed since the last scan.
+   * Files deleted from the folder stay in the library (remove them there).
+   */
+  function scanDropFolder(manual) {
+    if (!Store.persistent) {
+      if (manual) toast('The MOGRT folder works inside Premiere. In this preview, use + Import MOGRT.', 'warn');
+      return Promise.resolve(0);
+    }
+    if (dropScanning) { dropAgain = true; return dropScanning; }
+    var dir = dropFolder();
+    var seen = state.library.seen || (state.library.seen = {});
+    var todo = Store.listMogrts(dir).filter(function (f) {
+      var key = f.path.toLowerCase();
+      return seen[key] !== f.size + ':' + f.mtime;
+    });
+    if (!todo.length) {
+      if (manual) toast('No new MOGRTs in your folder.', 'ok');
+      renderDropInfo();
+      return Promise.resolve(0);
+    }
+    dropScanning = importPaths(todo, null, null).then(function (n) {
+      todo.forEach(function (f) { seen[f.path.toLowerCase()] = f.size + ':' + f.mtime; });
+      saveLibrary();
+      toast('Added ' + n + ' MOGRT' + (n > 1 ? 's' : '') + ' from your MOGRT folder.', 'ok');
+      return n;
+    }).catch(fail).then(function (n) {
+      dropScanning = null;
+      renderDropInfo();
+      if (dropAgain) { dropAgain = false; return scanDropFolder(false); }
+      return n;
+    });
+    return dropScanning;
+  }
+
+  var scanSoon = debounce(function () { scanDropFolder(false); }, 1500);
+
+  function watchDropFolder() {
+    stopWatch();
+    if (!Store.persistent) return;
+    stopWatch = Store.watch(dropFolder(), scanSoon);
+  }
+
+  function renderDropInfo() {
+    var el = $('#dropPath');
+    if (!el) return;
+    el.textContent = Store.persistent ? dropFolder() : 'Documents\\Eavesdrop MOGRTs';
+    el.title = el.textContent;
+  }
+
+  function chooseDropFolder() {
+    if (!CEP.available) return toast('Choosing a folder works inside Premiere.', 'warn');
+    CEP.openDialog({ folder: true, title: 'Choose your MOGRT folder', initialPath: dropFolder() }).then(function (paths) {
+      if (!paths || !paths.length) return;
+      state.settings.dropFolder = paths[0];
+      saveSettings();
+      renderDropInfo();
+      watchDropFolder();
+      return scanDropFolder(true);
+    });
+  }
+
   function renderLibrary() {
+    renderDropInfo();
     var L = state.library;
     $('#libCount').textContent = L.styles.length + ' STYLES';
     var grid = $('#libGrid');
@@ -1626,6 +1712,10 @@
       createLayer(v, false);
     },
     'import-mogrt': function () { importMogrt(null, null); },
+    'drop-open': function () { if (Store.persistent) Store.reveal(dropFolder()); else toast('Opening the folder works inside Premiere.', 'warn'); },
+    'drop-rescan': function () { scanDropFolder(true); },
+    'drop-choose': chooseDropFolder,
+    'drop-default': function () { state.settings.dropFolder = ''; saveSettings(); renderDropInfo(); watchDropFolder(); scanDropFolder(true); },
     'read-selected': readSelected,
     'push-selected': pushSelected,
     'sync-all': function () { syncAll(); },
@@ -1778,6 +1868,10 @@
       if (window.EVDemo) status('Demo mode: running in a browser with sample data. Inside Premiere this panel drives your real timeline.');
     });
     pollBackend();
+    if (Store.persistent) {
+      watchDropFolder();
+      setTimeout(function () { scanDropFolder(false); }, 1500);
+    }
     if (CEP.available) {
       // keep the sequence fresh when the editor switches sequences
       CEP.on('com.adobe.csxs.events.ApplicationActivate', function () { refreshSequence(true); });

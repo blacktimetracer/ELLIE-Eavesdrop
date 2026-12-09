@@ -404,7 +404,17 @@
           <div class="block mt0">
             <div class="block-h"><h2>My MOGRTs</h2><span class="count" id="libCount">0 STYLES</span><span class="line"></span>
               <div class="tools"><button class="btn small red" data-action="import-mogrt">+ Import MOGRT</button></div></div>
-            <div class="note">Each style holds up to three versions: <b>16x9</b>, <b>1x1</b> and <b>9x16</b>. Eavesdrop picks the one that matches your sequence.</div>
+            <div class="note"><span>Each style holds up to three versions: <b>16x9</b>, <b>1x1</b> and <b>9x16</b>. Eavesdrop picks the one that matches your sequence.</span></div>
+            <div class="dropbox mt14">
+              <div class="drop-h"><span class="mono-label">MOGRT FOLDER</span><span class="drop-path" id="dropPath">Documents\Eavesdrop MOGRTs</span></div>
+              <div class="drop-tools">
+                <button class="btn small" data-action="drop-open">Open folder</button>
+                <button class="btn small red" data-action="drop-rescan">Rescan</button>
+                <button class="btn small" data-action="drop-choose">Change</button>
+                <button class="btn small" data-action="drop-default" title="Go back to Documents\Eavesdrop MOGRTs">Reset</button>
+              </div>
+              <div class="drop-hint hide-compact">Copy MOGRTs here in bulk and they appear below automatically. Put each style's versions in a subfolder named after the style (for example <b>Bold Pop\9x16.mogrt</b>), or put the size in the file name (<b>9-16 Bold Pop.mogrt</b>).</div>
+            </div>
             <div class="cards mt14" id="libGrid"></div>
           </div>
         </section>
@@ -414,7 +424,7 @@
           <div class="block mt0">
             <div class="block-h"><h2>Selected MOGRT</h2><span class="count" id="selInfo">NOTHING READ</span><span class="line"></span>
               <div class="tools"><button class="btn small" data-action="read-selected">Read selected</button></div></div>
-            <div class="note">Style one caption in Premiere's Properties panel (or here), select it, then press <b>Read selected</b>. Text stays per caption; everything else can be synced.</div>
+            <div class="note"><span>Style one caption in Premiere's Properties panel (or here), select it, then press <b>Read selected</b>. Text stays per caption; everything else can be synced.</span></div>
             <div class="props mt14" id="propList"><div class="tx-empty">Select a caption MOGRT on the timeline and press Read selected</div></div>
             <div class="dock">
               <div class="info">Sync to <select class="select" id="syncTrack" style="display:inline-block;width:auto;height:28px;margin-left:6px"></select></div>
